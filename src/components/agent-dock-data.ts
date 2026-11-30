@@ -33,7 +33,7 @@ const flagships = FLAGSHIP_ORDER.flatMap((slug) => {
 const SECTION_CONTEXT: Record<string, DockContext> = {
   hero: {
     title: "Hi, I'm his agent",
-    info: "I can show you around or answer questions about Ahtesham.",
+    info: "I can guide you through Ahtesham's work and experience.",
     routes: [
       { label: "See the work", kind: "scroll", target: "projects" },
       { label: "Experience", kind: "scroll", target: "log" },
@@ -42,13 +42,13 @@ const SECTION_CONTEXT: Record<string, DockContext> = {
     ],
   },
   projects: {
-    title: "The work",
-    info: "Four products, then five smaller builds. Jump to any of them.",
+     title: "The work",
+     info: "Explore featured projects and their details.",
     routes: flagships.map((p) => ({ label: p.title, kind: "scroll" as const, target: `project-${p.slug}` })),
   },
   log: {
-    title: "Experience",
-    info: "Three roles, each told by its biggest result.",
+     title: "Experience",
+     info: "Explore his career, experience, and writing.",
     routes: [
       { label: "His writing", kind: "scroll", target: "writing" },
       { label: "Full career story", kind: "link", href: "/journey" },
@@ -58,7 +58,7 @@ const SECTION_CONTEXT: Record<string, DockContext> = {
   },
   contact: {
     title: "Let's talk",
-    info: "He is available now for full-time or contract work.",
+    info: "Available for full-time roles and project work.",
     routes: [
       { label: "Book a 15-min call", kind: "link", href: BOOK_URL, external: true },
       { label: "Send an email", kind: "link", href: "mailto:shami8024@gmail.com" },

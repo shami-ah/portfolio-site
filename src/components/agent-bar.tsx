@@ -1026,7 +1026,7 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
                     >
                       <span className="block text-[13px] font-semibold text-foreground leading-tight truncate">{dock.title}</span>
                       <span className="block text-[11px] text-foreground/55 leading-tight truncate">
-                        {dock.routes.length} routes · ask me anything
+                      Ask me anything
                       </span>
                     </motion.span>
                   </AnimatePresence>

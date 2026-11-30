@@ -228,6 +228,22 @@ export const commands: AgentCommand[] = [
     response: "4 flagship projects + 5 side projects below. Click any card for the full case study.",
     action: () => scrollTo("projects"),
   },
+  // ADD THE ACHIEVEMENTS COMMAND HERE
+{
+  keyword: "achievements",
+  intent: "project_impact",
+  confidence: 0.98,
+  steps: [
+    { name: "classify_intent", detail: "label: project_impact · conf 0.98", ms: 25 },
+    { name: "retrieve_context", detail: "loading results across 4 flagship projects", ms: 16 },
+  ],
+  response:
+    "Here are Ahtesham's key project results:\n\n" +
+    "OpenEvent — 100+ clients, 150+ events, saving teams around 1.5 hours daily.\n\n" +
+    "CodeLens — 624 code patterns and Greptile coverage improved from 8% to 100%.\n\n" +
+    "Gogaa CLI — 11 AI providers and 1,418 tests.\n\n" +
+    "Rasad — 656 sessions, 38K messages, and 14K tool calls.",
+},
   {
     keyword: "openevent",
     intent: "project_detail",
@@ -380,7 +396,12 @@ export const commands: AgentCommand[] = [
       { name: "classify_intent", detail: "label: tech_stack · conf 0.94", ms: 30 },
       { name: "retrieve_context", detail: "stack_inventory", ms: 18 },
     ],
-    response: "AI: Claude, OpenAI, RAG (pgvector), multi-agent orchestration. Full-stack: React, Next.js, TypeScript, Python, Supabase, Stripe, Docker. Infra: GitHub Actions, Traefik, Cloudflare.",
+   response:
+  "Ahtesham's technology stack:\n\n" +
+  "AI & Automation: Claude, OpenAI, LangChain, n8n, multi-agent orchestration.\n\n" +
+  "Backend & Data: Python, FastAPI, Supabase, PostgreSQL, pgvector.\n\n" +
+  "Frontend: React, Next.js, TypeScript, Expo.\n\n" +
+  "Infrastructure: Docker, Traefik, GitHub Actions, Cloudflare, Vercel, Sentry, Grafana.",
   },
   {
     keyword: "availability",
@@ -580,22 +601,24 @@ export const PROJECT_METHODOLOGY: Record<string, { label: string; command: Agent
   ],
 };
 
+
 export const SECTION_CHIPS: Record<string, { label: string; command: string }[]> = {
-  hero: [
-    { label: "whoami", command: "whoami" },
-    { label: "Projects", command: "projects" },
-    { label: "How I ship", command: "build" },
-  ],
+ hero: [
+  { label: "About", command: "whoami" },
+  { label: "Impact", command: "achievements" },
+  { label: "Stack", command: "stack" },
+  { label: "Workflow", command: "build" },
+],
   projects: [
     { label: "OpenEvent", command: "openevent" },
     { label: "CodeLens", command: "codelens" },
-    { label: "Gogaa", command: "gogaa" },
+    { label: "Gogaa CLI", command: "gogaa" },
     { label: "Rasad", command: "rasad" },
   ],
   log: [
-    { label: "Rate", command: "rate" },
-    { label: "Full journey", command: "tour" },
-    { label: "Get in touch →", command: "contact" },
+    { label: "Career journey", command: "tour" },
+    { label: "Experience", command: "rate" },
+    { label: "Get in touch", command: "contact" },
   ],
   contact: [
     { label: "Book a call", command: "call" },
@@ -604,9 +627,10 @@ export const SECTION_CHIPS: Record<string, { label: string; command: string }[]>
   ],
 };
 
+
 export const SECTION_INPUT: Record<string, { placeholder: string }> = {
-  hero: { placeholder: "ask anything about Ahtesham's work..." },
-  projects: { placeholder: "ask about any project..." },
-  log: { placeholder: "ask about experience..." },
-  contact: { placeholder: "ask about availability, rate..." },
+  hero: { placeholder: "Ask about Ahtesham..." },
+  projects: { placeholder: "Ask about this project..." },
+  log: { placeholder: "Ask about his experience..." },
+  contact: { placeholder: "Ask about availability or rates..." },
 };
