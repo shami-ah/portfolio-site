@@ -117,6 +117,7 @@ export function AgentBar(): React.ReactElement {
   const [emojiPhase, setEmojiPhase] = useState<"hidden" | "bottom" | "settled">("hidden");
   const emojiHasSettled = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dockFaceRef = useRef<HTMLSpanElement>(null);
   const navTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const prevUiStateRef = useRef<UIState>("hidden");
 
@@ -300,12 +301,15 @@ export function AgentBar(): React.ReactElement {
 
     // When hero is fully written by particles → emoji floats up to hero position
     const onHeroReady = (): void => {
-      setTimeout(() => {
-        setEmojiPhase("settled");
-        emojiHasSettled.current = true;
-        try { sessionStorage.setItem("emoji-settled", "1"); } catch { /* noop */ }
-      }, 400);
-    };
+  setEmojiPhase("settled");
+  emojiHasSettled.current = true;
+
+  try {
+    sessionStorage.setItem("emoji-settled", "1");
+  } catch {
+    /* noop */
+  }
+};
     window.addEventListener("hero-fully-written", onHeroReady);
 
     return () => {
@@ -457,7 +461,7 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
       navTimerRef.current = setTimeout(() => {
         if (cmd.keyword === "tour") router.push("/journey");
         else if (cmd.intent !== "easter_egg") cmd.action?.();
-      }, 400);
+      }, 100);
     };
 
     // For commands with a navigation action, auto-dismiss after 2s read time
@@ -663,10 +667,13 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
     <AnimatePresence>
       {isBusy && activeCmd && (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 8 }}
-          transition={{ duration: 0.3 }}
+        initial={{ opacity: 0, y: 6, scale: 0.985 }}
+animate={{ opacity: 1, y: 0, scale: 1 }}
+exit={{ opacity: 0, y: 4, scale: 0.985 }}
+transition={{
+  duration: 0.24,
+  ease: [0.22, 1, 0.36, 1],
+}}
           className="rounded-xl bg-card/95 backdrop-blur-xl border border-card-border overflow-hidden"
           style={{ boxShadow: "0 8px 32px rgba(0,0,0,0.3)" }}
         >
@@ -736,13 +743,28 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
             className="fixed z-[45] bottom-8 left-1/2"
             initial={{ opacity: 0, scale: 0, x: "-50%" }}
             animate={{ opacity: 1, scale: 1, x: "-50%" }}
-            exit={{
-              opacity: 0,
-              scale: 0.6,
-              x: "calc(50vw - 90px)",
-              y: 12,
-              transition: { duration: 0.9, ease: [0.4, 0, 0.2, 1] },
-            }}
+      exit={{
+  opacity: 0,
+  scale: 0.6,
+  x: (() => {
+    const target = dockFaceRef.current?.getBoundingClientRect();
+
+    if (window.innerWidth >= 768) {
+      return "calc(50vw - 90px)";
+    }
+
+    const targetCenter = target
+      ? target.left + target.width / 2
+      : window.innerWidth - 90;
+
+    return `${targetCenter - window.innerWidth / 2}px`;
+  })(),
+  y: 12,
+  transition: {
+    duration: 0.9,
+    ease: [0.4, 0, 0.2, 1],
+  },
+}}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="flex flex-col items-center gap-3">
@@ -770,7 +792,21 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
           </motion.div>
         )}
       </AnimatePresence>
-
+       {/* ── Subtle backdrop when the agent is expanded ── */}
+<AnimatePresence>
+  {isOpen && (
+    <motion.div
+      key="agent-backdrop"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
+      className="fixed inset-0 z-[90] bg-black/15 pointer-events-auto cursor-default"
+      onClick={closePanel}
+      aria-hidden="true"
+    />
+  )}
+</AnimatePresence>
       {/* ── The dock: bottom-right, one home for the agent on every section ── */}
       {emojiPhase !== "bottom" && (
         <div className="fixed z-[100] bottom-4 right-4 md:bottom-5 md:right-5 flex flex-col items-end gap-3 w-[min(340px,calc(100vw-2rem))] pointer-events-none">
@@ -779,12 +815,15 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
             {isOpen && (
               <motion.div
                 key="panel"
-                initial={{ opacity: 0, y: 16, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 16, scale: 0.96 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, scale: 0.985 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.985 }}
+                transition={{
+                              opacity: { duration: 0.22, ease: "easeOut" },
+                              scale: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+                                                                                  }}
                 style={{ transformOrigin: "bottom right" }}
-                className="pointer-events-auto relative w-full"
+                className="pointer-events-auto absolute bottom-0 right-0 z-10 w-full"
               >
                 <div
                   id="agent-focus-mount"
@@ -950,7 +989,7 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
           </AnimatePresence>
 
           {/* Collapsed dock, first visit: the question lives inside the dock, same footprint */}
-          <AnimatePresence>
+          <AnimatePresence mode="popLayout">
             {uiState === "button" && buttonReady && showIntentPrompt && (
               <motion.div
                 key="dock-asking"
@@ -980,17 +1019,25 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
           </AnimatePresence>
 
           {/* Collapsed dock — morphs with the section in view */}
-          <AnimatePresence>
+          <AnimatePresence mode="popLayout">
             {uiState === "button" && buttonReady && !showIntentPrompt && (
               <motion.button
                 key="dock"
                 type="button"
                 layout
-                data-agent-pill="fixed"
-                initial={{ opacity: 0, y: 12, scale: 0.9 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.9 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1], layout: { type: "spring", stiffness: 380, damping: 32 } }}
+                 initial={{ opacity: 0, y: 5, scale: 0.98 }}
+animate={{ opacity: 1, y: 0, scale: 1 }}
+exit={{ opacity: 0, y: 5, scale: 0.98 }}
+transition={{
+  duration: 0.3,
+  delay: 0,
+  ease: [0.22, 1, 0.36, 1],
+  layout: {
+    type: "spring",
+    stiffness: 380,
+    damping: 34,
+  },
+}}
                 onClick={() => {
                   setUiState("panel");
                   setTimeout(() => inputRef.current?.focus(), 150);
@@ -1000,6 +1047,7 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
                 style={{ boxShadow: `0 6px 24px rgba(0,0,0,0.35), 0 0 14px ${personality.glowColor.replace("0.4", "0.22")}` }}
               >
                 <motion.span
+                  ref={dockFaceRef}
                   key={activeSection}
                   initial={{ scale: 0.8 }}
                   animate={{ scale: 1 }}

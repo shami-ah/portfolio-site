@@ -112,14 +112,12 @@ function useMaterialized(): Set<string> {
       if (!target) return;
       setMaterialized((prev) => new Set([...prev, target]));
       if (target === "desc") {
-        setTimeout(() => {
-          setMaterialized((prev) => {
-            const next = new Set([...prev, "agent", "scroll"]);
-            if (next.size >= ALL_TARGETS.length) window.dispatchEvent(new CustomEvent("hero-fully-written"));
-            return next;
-          });
-        }, 500);
-      }
+  setTimeout(() => {
+    setMaterialized((prev) =>
+      new Set([...prev, "agent", "scroll"])
+    );
+  }, 500);
+}
     };
     /* Fallback if particles never arrive */
     const onBootComplete = (): void => {
@@ -137,8 +135,13 @@ function useMaterialized(): Set<string> {
       window.removeEventListener("replay-intro", onReplay);
     };
   }, []);
-
+useEffect(() => {
+  if (ALL_TARGETS.every((target) => materialized.has(target))) {
+    window.dispatchEvent(new CustomEvent("hero-fully-written"));
+  }
+}, [materialized]);
   return materialized;
+  
 }
 
 /* ------------------------------------------------------------------ */
