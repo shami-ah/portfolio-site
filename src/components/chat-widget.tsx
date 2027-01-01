@@ -320,7 +320,7 @@ export function ChatWidget(): React.ReactElement {
     ];
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [state]);
-  
+
   useEffect(() => {
     const chatBody = scrollRef.current;
     if (!chatBody) return;
@@ -344,7 +344,7 @@ export function ChatWidget(): React.ReactElement {
     [],
   );
 
- 
+
   const streamAnswer = useCallback(
     async (
       query: string,
@@ -428,7 +428,7 @@ export function ChatWidget(): React.ReactElement {
   );
 
 
-   const send = useCallback(
+  const send = useCallback(
     (q: string, currentProject?: string | null): void => {
       const query = q.trim();
       if (!query) return;
@@ -470,7 +470,6 @@ export function ChatWidget(): React.ReactElement {
   );
 
   // Keep sendRef in sync for the event listener.
-   // Keep sendRef in sync for the event listener.
   sendRef.current = send;
 
   // Accept pre-filled query from agent bar — open chat and auto-send.
@@ -505,31 +504,28 @@ export function ChatWidget(): React.ReactElement {
     window.dispatchEvent(new CustomEvent("chat-message-count", { detail: msgCount }));
   }, [msgCount]);
 
+  const bodyEmpty = messages.length === 0 && !isThinking && !showFallbackChips;
+
   const panel = (
     <AnimatePresence>
       {state === "open" && (
         <div className="w-full">
-            <motion.div
-              data-chat-panel="open"
-              variants={panelVariants}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              // The dock mount caps at 300px (mobile) / 400px with 8px padding and a 1px border
-              // on each side; staying inside it keeps the footer visible and
-              // avoids a second scrollbar around the panel.
-              className="w-full flex flex-col rounded-xl overflow-hidden card-gradient-border pointer-events-auto max-h-[min(282px,calc(100dvh_-_14rem))] md:max-h-[min(382px,calc(100dvh_-_12rem))]"
-              style={{
-                boxShadow: "0 8px 32px rgba(0,0,0,0.3)",
-              }}
-            >
-              {/* Glass background layer — opaque on mobile, translucent on desktop */}
-              <div className="absolute inset-0 bg-card md:bg-card/80 backdrop-blur-2xl rounded-xl" />
+          <motion.div
+            data-chat-panel="open"
+            variants={panelVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            // Lives inside the agent card: the card supplies the border, background and shadow.
+            className="relative w-full flex flex-col pointer-events-auto"
+          >
+            {/* Glass background layer — opaque on mobile, translucent on desktop */}
+            <div className="absolute inset-0 bg-card md:bg-card/80 backdrop-blur-2xl rounded-xl" />
 
             {/* Ambient floating motes */}
             <AmbientMotes />
 
-            {/* ── Header ── */}
+            {/* ── Header: Ahtesham photo, green dot, name, subtitle, close ── */}
             <div className="relative z-10 shrink-0 border-b border-card-border/30">
               <div className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -551,65 +547,23 @@ export function ChatWidget(): React.ReactElement {
               </div>
             </div>
 
-            {/* ── Body ── */}
+            {/* ── Body: messages only. Hidden until there is something to show. ── */}
             <div
               ref={scrollRef}
-              className={`relative z-10 flex-1 px-3 py-3 ${messages.length === 0 ? "overflow-hidden" : "overflow-y-auto space-y-3"}`}
+              onWheel={(event) => {
+                event.stopPropagation();
+              }}
+              onTouchMove={(event) => {
+                event.stopPropagation();
+              }}
+              className={`relative z-10 flex-1 min-h-0 max-h-[200px] md:max-h-[280px] overscroll-contain touch-pan-y px-3 py-3 ${
+                bodyEmpty ? "hidden" : "overflow-y-auto space-y-3"
+              }`}
+              style={{
+                overscrollBehaviorY: "contain",
+                WebkitOverflowScrolling: "touch",
+              }}
             >
-              {/* Welcome card */}
-              {messages.length === 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-2"
-                >
-                  <div className="rounded-xl bg-background/40 border border-card-border/40 p-3 backdrop-blur-sm">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/ahtesham.jpg" alt="Ahtesham Ahmad" className="w-8 h-8 rounded-lg border border-accent/20 object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-foreground font-semibold font-sans text-[13px] leading-tight">Ahtesham Ahmad</p>
-                        <p className="text-muted/60 text-caption">AI Engineer · Open to opportunities</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1 overflow-hidden">
-                      {["Multi-Agent Systems", "TypeScript", "React", "Supabase"].map((t) => (
-                        <span key={t} className="px-1.5 py-px text-[10px] leading-4 bg-accent/5 text-accent/70 rounded border border-accent/15">{t}</span>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-[11px] text-muted/50 font-sans leading-snug">
-                      Ask me about his rate, stack, availability, tools, or how you&apos;d work together.
-                    </p>
-                    <a
-                      href={BOOK_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent/10 border border-accent/20 text-accent text-[11px] font-mono hover:bg-accent/15 hover:border-accent/35 transition-all"
-                    >
-                      <Calendar size={12} />
-                      Book a 15-min call
-                    </a>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {starters.slice(0, 3).map((s, i) => (
-                      <motion.button
-                        key={s}
-                        type="button"
-                        onClick={() => send(s)}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: 0.15 + i * 0.05 }}
-                        className="text-[10px] leading-4 px-2 py-1 rounded-lg border border-card-border/60 bg-background/30 hover:border-accent/30 hover:bg-accent/5 hover:text-accent transition-all font-sans cursor-pointer"
-                      >
-                        {s}
-                      </motion.button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-
               {/* Messages */}
               {messages.map((m) => (
                 <WidgetMessage key={m.id} msg={m} />
@@ -642,12 +596,7 @@ export function ChatWidget(): React.ReactElement {
                 </motion.div>
               )}
             </div>
-
-            <div className="relative z-10 shrink-0 border-t border-card-border/30 px-3 py-2 flex items-center justify-between gap-3">
-              <span className="text-caption font-mono text-muted/25 truncate">portfolio context</span>
-              <span className="text-caption font-mono text-muted/25">{Math.min(msgCount, CHAT_MESSAGE_LIMIT)}/{CHAT_MESSAGE_LIMIT}</span>
-            </div>
-            </motion.div>
+          </motion.div>
         </div>
       )}
     </AnimatePresence>
@@ -779,6 +728,7 @@ function SourceChips({
     </div>
   );
 }
+
 function WidgetMessage({ msg }: { msg: Message }): React.ReactElement {
   const isUser = msg.role === "user";
 
@@ -811,7 +761,7 @@ function WidgetMessage({ msg }: { msg: Message }): React.ReactElement {
                 )}
               </p>
             </div>
-               {!msg.streaming && msg.sources && msg.sources.length > 0 && (
+            {!msg.streaming && msg.sources && msg.sources.length > 0 && (
               <SourceChips sources={msg.sources} />
             )}
 
@@ -826,7 +776,7 @@ function WidgetMessage({ msg }: { msg: Message }): React.ReactElement {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Thinking dots — with accent glow                                   */
+/*  Thinking dots — with accent glow, with Ahtesham's photo            */
 /* ------------------------------------------------------------------ */
 
 function WidgetThinking(): React.ReactElement {
@@ -838,8 +788,11 @@ function WidgetThinking(): React.ReactElement {
       className="flex items-start gap-2"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/ahtesham.jpg" alt="Ahtesham"
-        className="w-6 h-6 rounded-full border border-card-border object-cover shrink-0 mt-0.5" />
+      <img
+        src="/ahtesham.jpg"
+        alt="Ahtesham"
+        className="w-6 h-6 rounded-full border border-card-border object-cover shrink-0 mt-0.5"
+      />
       <div className="px-3 py-2.5 rounded-xl rounded-tl-sm bg-background/40 border border-card-border/40 flex items-center gap-1.5 backdrop-blur-sm">
         {[0, 1, 2].map((i) => (
           <motion.span

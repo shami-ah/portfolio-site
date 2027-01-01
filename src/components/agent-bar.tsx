@@ -38,6 +38,48 @@ export type { EmojiMood } from "./agent-visuals";
 type UIState = "hidden" | "button" | "panel" | "processing" | "responding";
 
 /* ------------------------------------------------------------------ */
+/*  Motion presets — one shared feel for every open and close          */
+/* ------------------------------------------------------------------ */
+const EASE_OUT_SOFT = [0.22, 1, 0.36, 1] as const;
+const EASE_IN_SOFT = [0.4, 0, 0.2, 1] as const;
+
+const cardSpring = { type: "spring" as const, stiffness: 300, damping: 30, mass: 0.9 };
+
+const panelMotion = {
+  initial: { opacity: 0, y: 14, scale: 0.96 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      opacity: { duration: 0.3, ease: "easeOut" as const },
+      y: cardSpring,
+      scale: cardSpring,
+    },
+  },
+  // Closing: the card settles downward and fades, slightly slower than the
+  // chat content inside it, so the chat leaves first and the card follows.
+  exit: {
+    opacity: 0,
+    y: 12,
+    scale: 0.97,
+    transition: { duration: 0.28, ease: EASE_IN_SOFT },
+  },
+};
+
+// The collapsed bubble waits until the card has left, then rises in
+const bubbleEnter = {
+  duration: 0.35,
+  delay: 0.14,
+  ease: EASE_OUT_SOFT,
+};
+
+const bubbleExit = {
+  duration: 0.18,
+  ease: EASE_IN_SOFT,
+};
+
+/* ------------------------------------------------------------------ */
 /*  Visitor memory — persists in sessionStorage                        */
 /* ------------------------------------------------------------------ */
 const MEMORY_KEY = "agent-visitor-memory";
@@ -93,6 +135,11 @@ function loadSavedMood(): EmojiMood {
   } catch {
     return "default";
   }
+}
+
+/* Desktop only: auto-focusing the input on phones pops up the keyboard and covers the card */
+function isDesktopViewport(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
 }
 
 export function AgentBar(): React.ReactElement {
@@ -158,9 +205,18 @@ export function AgentBar(): React.ReactElement {
     const onOpen = (): void => {
       setChatOpen(true);
       setUiState("panel");
-      setTimeout(() => inputRef.current?.focus(), 120);
+      if (isDesktopViewport()) {
+        setTimeout(() => inputRef.current?.focus(), 120);
+      }
     };
-    const onClose = (): void => setChatOpen(false);
+    // Closing the chat (X inside the chat, or closing the agent) returns to the bubble
+    const onClose = (): void => {
+      setChatOpen(false);
+      setUiState((s) => (s === "panel" || s === "processing" || s === "responding" ? "button" : s));
+      setActiveCmd(null);
+      setShownSteps(0);
+      setShowResponse(false);
+    };
     window.addEventListener("chat-overlay-open", onOpen);
     window.addEventListener("chat-overlay-close", onClose);
     return () => {
@@ -301,15 +357,15 @@ export function AgentBar(): React.ReactElement {
 
     // When hero is fully written by particles → emoji floats up to hero position
     const onHeroReady = (): void => {
-  setEmojiPhase("settled");
-  emojiHasSettled.current = true;
+      setEmojiPhase("settled");
+      emojiHasSettled.current = true;
 
-  try {
-    sessionStorage.setItem("emoji-settled", "1");
-  } catch {
-    /* noop */
-  }
-};
+      try {
+        sessionStorage.setItem("emoji-settled", "1");
+      } catch {
+        /* noop */
+      }
+    };
     window.addEventListener("hero-fully-written", onHeroReady);
 
     return () => {
@@ -333,28 +389,27 @@ export function AgentBar(): React.ReactElement {
     return () => window.removeEventListener("replay-intro", onReplay);
   }, []);
 
- 
-const runCommand = useCallback((cmd: AgentCommand): void => {
-  recordCommand(cmd.keyword);
-  setActiveCmd(cmd);
-  setShownSteps(0);
-  setShowResponse(false);
-  setUiState("processing");
+  const runCommand = useCallback((cmd: AgentCommand): void => {
+    recordCommand(cmd.keyword);
+    setActiveCmd(cmd);
+    setShownSteps(0);
+    setShowResponse(false);
+    setUiState("processing");
 
-  // Easter eggs execute immediately.
-  // Navigation actions execute after the response panel dismisses.
-  if (cmd.intent === "easter_egg") {
-    cmd.action?.();
-  }
-
-  if (cmd.intent === "easter_egg" && cmd.keyword === "dance") {
-    try {
-      sessionStorage.setItem("dance-tried", "1");
-    } catch {
-      // noop
+    // Easter eggs execute immediately.
+    // Navigation actions execute after the response panel dismisses.
+    if (cmd.intent === "easter_egg") {
+      cmd.action?.();
     }
-  }
-}, []);
+
+    if (cmd.intent === "easter_egg" && cmd.keyword === "dance") {
+      try {
+        sessionStorage.setItem("dance-tried", "1");
+      } catch {
+        // noop
+      }
+    }
+  }, []);
 
 
   // Hide agent when modal is open
@@ -386,11 +441,14 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      // "/" focuses the panel
+      // "/" opens the agent with the chat screen
       if (e.key === "/" && uiState !== "processing" && uiState !== "responding") {
         e.preventDefault();
         setUiState("panel");
-        setTimeout(() => inputRef.current?.focus(), 100);
+        window.dispatchEvent(new CustomEvent("open-chat-widget"));
+        if (isDesktopViewport()) {
+          setTimeout(() => inputRef.current?.focus(), 100);
+        }
         return;
       }
 
@@ -625,7 +683,10 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
   const isOpen = uiState === "panel" || uiState === "processing" || uiState === "responding";
   const isBusy = uiState === "processing" || uiState === "responding";
 
+  // Closing: the chat content leaves first (chat-widget), then the card settles
+  // away (panelMotion.exit), then the bubble rises back in (bubbleEnter).
   const closePanel = (): void => {
+    if (chatOpen) window.dispatchEvent(new CustomEvent("close-chat-widget"));
     setActiveCmd(null);
     setShownSteps(0);
     setShowResponse(false);
@@ -634,10 +695,24 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
     setUiState("button");
   };
 
+  // Opening the agent from the dock always opens the chat screen directly.
+  // Phones don't auto-focus the input, so the keyboard doesn't cover the card.
+  const openAgent = (): void => {
+    setUiState("panel");
+    window.dispatchEvent(new CustomEvent("open-chat-widget"));
+    if (isDesktopViewport()) {
+      setTimeout(() => inputRef.current?.focus(), 150);
+    }
+  };
+
+  // The chat icon never closes the chat. When it's open, it just puts the cursor
+  // in the text box. The number on the icon shows how many messages were sent.
   const handleChatToggle = (): void => {
-    window.dispatchEvent(
-      new CustomEvent(chatOpen ? "close-chat-widget" : "open-chat-widget"),
-    );
+    if (chatOpen) {
+      inputRef.current?.focus();
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("open-chat-widget"));
   };
 
   const followRoute = (route: DockRoute): void => {
@@ -667,13 +742,13 @@ const runCommand = useCallback((cmd: AgentCommand): void => {
     <AnimatePresence>
       {isBusy && activeCmd && (
         <motion.div
-        initial={{ opacity: 0, y: 6, scale: 0.985 }}
-animate={{ opacity: 1, y: 0, scale: 1 }}
-exit={{ opacity: 0, y: 4, scale: 0.985 }}
-transition={{
-  duration: 0.24,
-  ease: [0.22, 1, 0.36, 1],
-}}
+          initial={{ opacity: 0, y: 6, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 4, scale: 0.985 }}
+          transition={{
+            duration: 0.24,
+            ease: EASE_OUT_SOFT,
+          }}
           className="rounded-xl bg-card/95 backdrop-blur-xl border border-card-border overflow-hidden"
           style={{ boxShadow: "0 8px 32px rgba(0,0,0,0.3)" }}
         >
@@ -743,29 +818,29 @@ transition={{
             className="fixed z-[45] bottom-8 left-1/2"
             initial={{ opacity: 0, scale: 0, x: "-50%" }}
             animate={{ opacity: 1, scale: 1, x: "-50%" }}
-      exit={{
-  opacity: 0,
-  scale: 0.6,
-  x: (() => {
-    const target = dockFaceRef.current?.getBoundingClientRect();
+            exit={{
+              opacity: 0,
+              scale: 0.6,
+              x: (() => {
+                const target = dockFaceRef.current?.getBoundingClientRect();
 
-    if (window.innerWidth >= 768) {
-      return "calc(50vw - 90px)";
-    }
+                if (window.innerWidth >= 768) {
+                  return "calc(50vw - 90px)";
+                }
 
-    const targetCenter = target
-      ? target.left + target.width / 2
-      : window.innerWidth - 90;
+                const targetCenter = target
+                  ? target.left + target.width / 2
+                  : window.innerWidth - 90;
 
-    return `${targetCenter - window.innerWidth / 2}px`;
-  })(),
-  y: 12,
-  transition: {
-    duration: 0.9,
-    ease: [0.4, 0, 0.2, 1],
-  },
-}}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                return `${targetCenter - window.innerWidth / 2}px`;
+              })(),
+              y: 12,
+              transition: {
+                duration: 0.9,
+                ease: EASE_IN_SOFT,
+              },
+            }}
+            transition={{ duration: 0.6, ease: EASE_OUT_SOFT }}
           >
             <div className="flex flex-col items-center gap-3">
               <motion.div
@@ -792,87 +867,95 @@ transition={{
           </motion.div>
         )}
       </AnimatePresence>
-       {/* ── Subtle backdrop when the agent is expanded ── */}
-<AnimatePresence>
-  {isOpen && (
-    <motion.div
-      key="agent-backdrop"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
-      className="fixed inset-0 z-[90] bg-black/15 pointer-events-auto cursor-default"
-      onClick={closePanel}
-      aria-hidden="true"
-    />
-  )}
-</AnimatePresence>
+
+      {/* ── Backdrop: fades in and out softly behind the card ── */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="agent-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.3, ease: EASE_IN_SOFT } }}
+            transition={{ duration: 0.35, ease: "easeOut" }}
+            className="fixed inset-0 z-[90] bg-black/15 pointer-events-auto cursor-default"
+            onClick={closePanel}
+            aria-hidden="true"
+          />
+        )}
+      </AnimatePresence>
+
       {/* ── The dock: bottom-right, one home for the agent on every section ── */}
       {emojiPhase !== "bottom" && (
         <div className="fixed z-[100] bottom-4 right-4 md:bottom-5 md:right-5 flex flex-col items-end gap-3 w-[min(340px,calc(100vw-2rem))] pointer-events-none">
-          {/* Expanded panel */}
+          {/* Expanded panel — rises and grows from the bottom-right corner, where the dock sits */}
           <AnimatePresence>
             {isOpen && (
               <motion.div
                 key="panel"
-                initial={{ opacity: 0, scale: 0.985 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.985 }}
-                transition={{
-                              opacity: { duration: 0.22, ease: "easeOut" },
-                              scale: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
-                                                                                  }}
-                style={{ transformOrigin: "bottom right" }}
+                initial={panelMotion.initial}
+                animate={panelMotion.animate}
+                exit={panelMotion.exit}
+                style={{ transformOrigin: "bottom right", willChange: "transform, opacity" }}
                 className="pointer-events-auto absolute bottom-0 right-0 z-10 w-full"
               >
-                <div
-                  id="agent-focus-mount"
-                  className={`absolute bottom-full right-0 mb-3 w-full max-h-[300px] md:max-h-[400px] overflow-y-auto ${
-                    chatOpen ? "rounded-2xl border border-card-border bg-card/95 backdrop-blur-xl p-2 shadow-[0_16px_48px_rgba(0,0,0,0.4)]" : ""
-                  }`}
-                >
-                  {processingContent}
-                </div>
+                {/* Command trace floats above the card only when chat is closed */}
+                {!chatOpen && (
+                  <div className="absolute bottom-full right-0 mb-3 w-full max-h-[300px] md:max-h-[400px] overflow-y-auto">
+                    {processingContent}
+                  </div>
+                )}
 
                 <div
                   className="card-gradient-border rounded-2xl bg-card/95 backdrop-blur-xl border border-card-border overflow-hidden"
                   style={{ boxShadow: `0 16px 48px rgba(0,0,0,0.4), 0 0 18px ${personality.glowColor.replace("0.4", "0.12")}` }}
                 >
-                  {/* Header: who is talking, where you are */}
-                  <div className="flex items-center gap-2.5 px-3 pt-3 pb-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setMoodPickerOpen((open) => !open)}
-                      aria-label="Choose agent mood"
-                      aria-expanded={moodPickerOpen}
-                      className="relative w-9 h-9 rounded-full border border-accent-status/30 bg-accent-status/[0.07] flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
-                    >
-                      <AgentEmoji size={24} mood={sectionMood} />
-                      <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent-status border-[1.5px] border-card" style={{ animation: "green-pulse 2s infinite" }} />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={dock.title}
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.2 }}
-                        >
-                          <p className="text-[13px] font-semibold text-foreground leading-tight truncate">{dock.title}</p>
-                          <p className="text-[11px] text-foreground/60 leading-snug line-clamp-1" title={dock.info}>{dock.info}</p>
-                        </motion.div>
-                      </AnimatePresence>
+                  {/* Header: "Hi, I'm his agent" — hidden while chatting, the chat's own Ahtesham header takes its place */}
+                  {!chatOpen && (
+                    <div className="flex items-center gap-2.5 px-3 pt-3 pb-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setMoodPickerOpen((open) => !open)}
+                        aria-label="Choose agent mood"
+                        aria-expanded={moodPickerOpen}
+                        className="relative w-9 h-9 rounded-full border border-accent-status/30 bg-accent-status/[0.07] flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <AgentEmoji size={24} mood={sectionMood} />
+                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent-status border-[1.5px] border-card" style={{ animation: "green-pulse 2s infinite" }} />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.div
+                            key={dock.title}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={{ duration: 0.2 }}
+                          >
+                            <p className="text-[13px] font-semibold text-foreground leading-tight truncate">{dock.title}</p>
+                            <p className="text-[11px] text-foreground/60 leading-snug line-clamp-1" title={dock.info}>{dock.info}</p>
+                          </motion.div>
+                        </AnimatePresence>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={closePanel}
+                        aria-label="Close agent"
+                        className="self-start p-1 -mr-0.5 rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer"
+                      >
+                        <X size={15} strokeWidth={2} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={closePanel}
-                      aria-label="Close agent"
-                      className="self-start p-1 -mr-0.5 rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer"
+                  )}
+
+                  {/* Chat messages — the chat's own header (Ahtesham photo) sits at the top */}
+                  {chatOpen && (
+                    <div
+                      id="agent-focus-mount"
+                      className="max-h-[260px] md:max-h-[340px] overflow-y-auto"
                     >
-                      <X size={15} strokeWidth={2} />
-                    </button>
-                  </div>
+                      {processingContent}
+                    </div>
+                  )}
 
                   {/* Mood picker — same moods as before, now one tidy row */}
                   <AnimatePresence initial={false}>
@@ -881,7 +964,7 @@ transition={{
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25 }}
+                        transition={{ duration: 0.25, ease: EASE_OUT_SOFT }}
                         className="overflow-hidden"
                       >
                         <div className="flex items-center gap-1.5 px-3 pb-2.5">
@@ -909,8 +992,8 @@ transition={{
                     )}
                   </AnimatePresence>
 
-                  {/* Routes and questions for this part of the page */}
-                  {!activeCmd && !chatOpen && (
+                  {/* Routes and questions — always visible, even while chatting */}
+                  {!activeCmd && (
                     <div className="px-3 py-2.5 space-y-2 border-t border-card-border/60">
                       <div>
                         <p className="sr-only">Go to</p>
@@ -962,7 +1045,7 @@ transition={{
                       <button
                         type="button"
                         onClick={handleChatToggle}
-                        aria-label={chatOpen ? "Close chat" : "Open chat"}
+                        aria-label={chatOpen ? "Focus chat input" : "Open chat"}
                         className="relative w-7 h-7 rounded-full border border-card-border flex items-center justify-center shrink-0 cursor-pointer text-foreground/60 hover:text-accent-status hover:border-accent-status/40 transition-colors"
                       >
                         <MessageSquare size={13} strokeWidth={1.75} />
@@ -996,17 +1079,14 @@ transition={{
                 layout
                 initial={{ opacity: 0, y: 12, scale: 0.9 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.9 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1], layout: { type: "spring", stiffness: 380, damping: 32 } }}
+                exit={{ opacity: 0, y: 8, scale: 0.94, transition: bubbleExit }}
+                transition={{ ...bubbleEnter, layout: { type: "spring", stiffness: 380, damping: 32 } }}
                 className="pointer-events-auto flex items-center gap-2.5 card-gradient-border rounded-[22px] bg-card/95 backdrop-blur-xl border border-card-border pl-1.5 pr-3.5 py-1.5 max-w-full"
                 style={{ boxShadow: `0 6px 24px rgba(0,0,0,0.35), 0 0 14px ${personality.glowColor.replace("0.4", "0.22")}` }}
               >
                 <button
                   type="button"
-                  onClick={() => {
-                    setUiState("panel");
-                    setTimeout(() => inputRef.current?.focus(), 150);
-                  }}
+                  onClick={openAgent}
                   aria-label="Open agent"
                   className="relative w-10 h-10 rounded-full border border-accent-status/30 bg-accent-status/[0.07] flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
                 >
@@ -1025,23 +1105,18 @@ transition={{
                 key="dock"
                 type="button"
                 layout
-                 initial={{ opacity: 0, y: 5, scale: 0.98 }}
-animate={{ opacity: 1, y: 0, scale: 1 }}
-exit={{ opacity: 0, y: 5, scale: 0.98 }}
-transition={{
-  duration: 0.3,
-  delay: 0,
-  ease: [0.22, 1, 0.36, 1],
-  layout: {
-    type: "spring",
-    stiffness: 380,
-    damping: 34,
-  },
-}}
-                onClick={() => {
-                  setUiState("panel");
-                  setTimeout(() => inputRef.current?.focus(), 150);
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.96, transition: bubbleExit }}
+                transition={{
+                  ...bubbleEnter,
+                  layout: {
+                    type: "spring",
+                    stiffness: 380,
+                    damping: 34,
+                  },
                 }}
+                onClick={openAgent}
                 aria-label={`Open agent. ${dock.title}`}
                 className="pointer-events-auto flex items-center gap-2.5 card-gradient-border rounded-full bg-card/95 backdrop-blur-xl border border-card-border pl-1.5 pr-4 py-1.5 cursor-pointer hover:border-transparent transition-colors duration-300 max-w-full"
                 style={{ boxShadow: `0 6px 24px rgba(0,0,0,0.35), 0 0 14px ${personality.glowColor.replace("0.4", "0.22")}` }}
@@ -1074,7 +1149,7 @@ transition={{
                     >
                       <span className="block text-[13px] font-semibold text-foreground leading-tight truncate">{dock.title}</span>
                       <span className="block text-[11px] text-foreground/55 leading-tight truncate">
-                      Ask me anything
+                        Ask me anything
                       </span>
                     </motion.span>
                   </AnimatePresence>
